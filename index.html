@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Despertador de Hábitos Positivos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #FDF2F8; }
+        .alarm-card { transition: background-color 0.2s; }
+        .alarm-card:hover { background-color: #FCE7F6; }
+        .affirmation-display { background: linear-gradient(135deg, #F9A8D4 0%, #EC4899 100%); animation: breath-bg 10s infinite alternate; }
+        @keyframes breath-bg {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.05); }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex items-center justify-center min-h-screen">
+    <div id="app" class="w-full max-w-2xl mx-auto bg-white rounded-xl shadow-2xl p-6 md:p-10">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-pink-700 mb-2 text-center">💖 Despertador do Bem-Estar</h1>
+        <p class="text-center text-gray-600 mb-8">Defina lembretes para afirmações positivas e hábitos saudáveis.</p>
+
+        <!-- Formulário de Novo Lembrete -->
+        <div class="p-5 mb-8 bg-pink-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-bold text-pink-800 mb-4">⏰ Novo Lembrete</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <input type="time" id="alarmTime" value="08:00" class="p-3 border border-pink-300 rounded-lg text-gray-700">
+                <select id="alarmTone" class="p-3 border border-pink-300 rounded-lg bg-white text-gray-700">
+                    <option value="afirmacao">Afirmação Positiva</option>
+                    <option value="hidratacao">Lembrar de Beber Água</option>
+                    <option value="postura">Corrigir Postura</option>
+                </select>
+                <button id="addAlarmBtn" class="bg-pink-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-pink-600 transition">Adicionar</button>
+            </div>
+        </div>
+
+        <!-- Lista de Lembretes -->
+        <div id="alarms-list" class="space-y-4">
+            <p id="empty-message" class="text-center text-gray-500 italic text-lg py-10">Nenhum lembrete adicionado.</p>
+        </div>
+
+        <!-- Display de Afirmação/Alarme (Modal) -->
+        <div id="affirmation-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 p-4">
+            <div id="affirmation-card" class="affirmation-display rounded-xl max-w-lg w-full p-8 shadow-2xl relative text-white text-center">
+                <h2 class="text-2xl font-bold mb-3" id="affirmation-title"></h2>
+                <p class="text-4xl sm:text-5xl font-extrabold" id="affirmation-text"></p>
+                <button class="bg-white text-pink-700 font-bold py-3 px-6 rounded-full mt-8 hover:bg-pink-100 transition shadow-lg" onclick="snoozeAlarm()">
+                    Fechar e Seguir 🧘‍♀️
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const affirmations = {
+            afirmacao: [
+                "Eu sou capaz de realizar tudo que me proponho.",
+                "Minha felicidade é minha prioridade hoje.",
+                "Eu me amo e me aceito incondicionalmente.",
+                "Cada respiração me preenche de calma e paz.",
+                "Sou grato pelas pequenas vitórias de hoje."
+            ],
+            hidratacao: [
+                "Hora de se hidratar! Seu corpo agradece.",
+                "Beba água: a chave para o foco e energia.",
+                "Lembrete: sua meta de hidratação te espera!",
+            ],
+            postura: [
+                "Endireite a coluna, relaxe os ombros. Respire fundo.",
+                "Pare por 1 minuto, alongue e corrija a postura.",
+                "Postura correta = mais energia. Verifique-se!",
+            ]
+        };
+
+        const alarmsListEl = document.getElementById('alarms-list');
+        const addAlarmBtn = document.getElementById('addAlarmBtn');
+        const alarmTimeInput = document.getElementById('alarmTime');
+        const alarmToneSelect = document.getElementById('alarmTone');
+        const emptyMessageEl = document.getElementById('empty-message');
+        const affirmationModal = document.getElementById('affirmation-modal');
+        const affirmationTitleEl = document.getElementById('affirmation-title');
+        const affirmationTextEl = document.getElementById('affirmation-text');
+
+        let alarms = [];
+        let intervalId = null; // Para manter o loop de checagem do alarme
+
+        // Carregar e salvar estado
+        function loadAlarms() {
+            alarms = JSON.parse(localStorage.getItem('positiveHabitAlarms') || '[]');
+            renderAlarms();
+            startAlarmChecker();
+        }
+
+        function saveAlarms() {
+            localStorage.setItem('positiveHabitAlarms', JSON.stringify(alarms));
+            renderAlarms();
+            // Reinicia o checker para novos alarmes
+            startAlarmChecker(); 
+        }
+
+        // Função para adicionar novo alarme
+        addAlarmBtn.addEventListener('click', () => {
+            const time = alarmTimeInput.value;
+            const tone = alarmToneSelect.value;
+            
+            if (time) {
+                const [hour, minute] = time.split(':');
+                
+                // Evita duplicatas exatas
+                if (alarms.some(a => a.hour === parseInt(hour) && a.minute === parseInt(minute) && a.tone === tone)) {
+                    console.error("Alarme duplicado!");
+                    return;
+                }
+
+                alarms.push({
+                    id: Date.now(),
+                    hour: parseInt(hour),
+                    minute: parseInt(minute),
+                    tone: tone,
+                    snoozed: false
+                });
+
+                alarms.sort((a, b) => (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute));
+                saveAlarms();
+            }
+        });
+
+        // Função para remover alarme
+        function removeAlarm(id) {
+            alarms = alarms.filter(alarm => alarm.id !== id);
+            saveAlarms();
+        }
+
+        // Função para mostrar o modal de alarme
+        function triggerAlarm(alarm) {
+            const randomAffirmation = affirmations[alarm.tone][Math.floor(Math.random() * affirmations[alarm.tone].length)];
+            
+            let title = '';
+            if (alarm.tone === 'afirmacao') title = '🌟 Momento de Afirmação 🌟';
+            else if (alarm.tone === 'hidratacao') title = '💧 Lembrete de Saúde 💧';
+            else if (alarm.tone === 'postura') title = '🧘‍♀️ Pausa para o Corpo 🧘‍♀️';
+
+            affirmationTitleEl.textContent = title;
+            affirmationTextEl.textContent = randomAffirmation;
+            
+            affirmationModal.classList.remove('hidden');
+            
+            // Marca o alarme como 'snoozed' para evitar que toque no mesmo minuto
+            const index = alarms.findIndex(a => a.id === alarm.id);
+            if (index !== -1) {
+                alarms[index].snoozed = true;
+                saveAlarms();
+            }
+        }
+
+        // Função para fechar o alarme e resetar o 'snooze' no próximo minuto
+        window.snoozeAlarm = function() {
+            affirmationModal.classList.add('hidden');
+            // O reset do snooze é feito pelo checker, um minuto depois.
+        }
+
+        // Função de checagem a cada segundo
+        function checkAlarms() {
+            const now = new Date();
+            const currentHour = now.getHours();
+            const currentMinute = now.getMinutes();
+            const currentSecond = now.getSeconds();
+
+            // Reseta o snooze um minuto após a hora
+            if (currentSecond === 1) {
+                alarms.forEach(alarm => {
+                    if (alarm.snoozed && alarm.hour === currentHour && alarm.minute === currentMinute) {
+                        alarm.snoozed = false;
+                    }
+                });
+                saveAlarms(); // Atualiza o estado para persistir o reset
+            }
+
+            // Checa por alarmes (só toca no minuto 0 e se não estiver snoozed)
+            if (currentSecond === 0) {
+                 alarms.forEach(alarm => {
+                    if (alarm.hour === currentHour && alarm.minute === currentMinute && !alarm.snoozed) {
+                        triggerAlarm(alarm);
+                    }
+                });
+            }
+        }
+
+        function startAlarmChecker() {
+            if (intervalId) {
+                clearInterval(intervalId);
+            }
+            // Checa a cada 1 segundo (usamos o segundo 0 para disparar a ação)
+            intervalId = setInterval(checkAlarms, 1000);
+        }
+
+        // Função de renderização
+        function renderAlarms() {
+            alarmsListEl.innerHTML = '';
+            
+            if (alarms.length === 0) {
+                emptyMessageEl.classList.remove('hidden');
+                return;
+            } else {
+                emptyMessageEl.classList.add('hidden');
+            }
+
+            alarms.forEach(alarm => {
+                const listItem = document.createElement('div');
+                const timeStr = `${String(alarm.hour).padStart(2, '0')}:${String(alarm.minute).padStart(2, '0')}`;
+                
+                let toneLabel = '';
+                if (alarm.tone === 'afirmacao') toneLabel = 'Afirmação Positiva';
+                else if (alarm.tone === 'hidratacao') toneLabel = 'Lembrar de Beber Água';
+                else if (alarm.tone === 'postura') toneLabel = 'Corrigir Postura';
+                
+                listItem.className = 'alarm-card bg-white p-4 rounded-lg shadow-md flex justify-between items-center border-l-4 border-pink-500';
+                listItem.innerHTML = `
+                    <div>
+                        <p class="text-2xl font-bold text-gray-800">${timeStr}</p>
+                        <p class="text-sm text-pink-600">${toneLabel}</p>
+                    </div>
+                    <button data-id="${alarm.id}" class="remove-btn bg-red-400 text-white font-semibold py-1 px-3 rounded-full hover:bg-red-500 transition">
+                        Remover
+                    </button>
+                `;
+                
+                listItem.querySelector('.remove-btn').addEventListener('click', () => removeAlarm(alarm.id));
+                alarmsListEl.appendChild(listItem);
+            });
+        }
+
+        // Inicialização
+        document.addEventListener('DOMContentLoaded', loadAlarms);
+    </script>
+</body>
+</html>
